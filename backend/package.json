@@ -1,0 +1,26 @@
+{
+  "name": "hf-sonora-pitch-api",
+  "private": true,
+  "type": "module",
+  "description": "Backend de hackersfounders.mx/pitch: guarda links y PDFs para pitchear en el próximo meetup",
+  "scripts": {
+    "deploy": "AWS_PROFILE=hf-sonora sst deploy --stage production",
+    "deploy:dev": "AWS_PROFILE=hf-sonora sst deploy --stage dev",
+    "pitches": "AWS_PROFILE=hf-sonora sst shell --stage production -- tsx scripts/pitches.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1184.0",
+    "@aws-sdk/client-s3": "3.1184.0",
+    "@aws-sdk/lib-dynamodb": "3.1184.0",
+    "@aws-sdk/s3-presigned-post": "3.1184.0",
+    "@aws-sdk/s3-request-presigner": "3.1184.0",
+    "@aws-sdk/util-dynamodb": "3.996.9",
+    "sst": "3.19.3"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "8.10.164",
+    "@types/node": "22.20.7",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

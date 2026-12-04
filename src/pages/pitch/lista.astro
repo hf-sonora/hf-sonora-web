@@ -1,0 +1,193 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getEventos } from "../../lib/events";
+
+// Lista privada para "Pitch time". La llave llega en la liga (#k=…) que sale del deploy del backend
+// y se guarda en este navegador. Sin llave no se ve nada: los datos vienen del API, no del build.
+const { next } = await getEventos();
+const evento = next?.id ?? "proximo";
+const api = import.meta.env.PUBLIC_PITCH_API_URL ?? "";
+---
+
+<Base title="Pitches" noindex>
+  <section class="lista">
+    <div class="wrap" id="lista" data-api={api} data-evento={evento}>
+      <p class="label lista__kicker">Pitch time</p>
+      <h1>Pitches</h1>
+      <p class="label muted lista__meta">
+        <span data-evento-label>{evento}</span> · <span data-count></span>
+      </p>
+      <p class="status" role="status" aria-live="polite"></p>
+      <ol class="pitches" data-list></ol>
+      <div class="btn-row">
+        <button class="btn btn--ghost" type="button" data-refresh>
+          Actualizar
+        </button>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const root = document.querySelector<HTMLElement>("#lista")!;
+  const api = (root.dataset.api ?? "").replace(/\/$/, "");
+  const params = new URLSearchParams(location.search);
+  const evento = params.get("evento") || root.dataset.evento!;
+  const list = root.querySelector<HTMLOListElement>("[data-list]")!;
+  const status = root.querySelector<HTMLElement>(".status")!;
+  const count = root.querySelector<HTMLElement>("[data-count]")!;
+  root.querySelector<HTMLElement>("[data-evento-label]")!.textContent = evento;
+
+  const KEY = "hf-pitch-admin";
+  const hashKey = new URLSearchParams(location.hash.slice(1)).get("k");
+  if (hashKey) {
+    try {
+      localStorage.setItem(KEY, hashKey);
+    } catch {}
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  let key = hashKey;
+  try {
+    key ||= localStorage.getItem(KEY);
+  } catch {}
+
+  const el = (tag: string, cls: string, text?: string) => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  };
+
+  type Pitch = {
+    id: string;
+    nombre: string;
+    startup: string;
+    contacto: string;
+    descripcion?: string;
+    tipo: "link" | "pdf";
+    url: string;
+  };
+
+  async function load() {
+    if (!api) return (status.textContent = "El backend todavía no está conectado.");
+    if (!key)
+      return (status.textContent = "Abre esta página con la liga privada que tiene la llave.");
+    status.textContent = "Cargando…";
+    try {
+      const res = await fetch(`${api}/pitches?evento=${encodeURIComponent(evento)}`, {
+        headers: { "x-admin-key": key },
+        cache: "no-store",
+      });
+      if (res.status === 401) {
+        try {
+          localStorage.removeItem(KEY);
+        } catch {}
+        return (status.textContent = "La llave no es válida. Abre otra vez la liga privada.");
+      }
+      if (!res.ok) throw new Error();
+      const { pitches } = (await res.json()) as { pitches: Pitch[] };
+      list.replaceChildren(
+        ...pitches.map((p, i) => {
+          const li = el("li", "pitch");
+          li.append(el("span", "label pitch__n", String(i + 1).padStart(2, "0")));
+          const body = el("div", "pitch__body");
+          body.append(el("h2", "pitch__startup", p.startup));
+          body.append(el("p", "pitch__who muted", `${p.nombre} · ${p.contacto}`));
+          if (p.descripcion) body.append(el("p", "pitch__desc", p.descripcion));
+          li.append(body);
+          const a = el("a", "btn btn--primary pitch__open") as HTMLAnchorElement;
+          a.href = p.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = p.tipo === "pdf" ? "Abrir PDF →" : "Abrir link →";
+          li.append(a);
+          return li;
+        }),
+      );
+      count.textContent = `${pitches.length} ${pitches.length === 1 ? "pitch" : "pitches"}`;
+      status.textContent = pitches.length ? "" : "Todavía no hay pitches para este meetup.";
+    } catch {
+      status.textContent = "No pudimos cargar la lista. Intenta de nuevo.";
+    }
+  }
+
+  root.querySelector("[data-refresh]")!.addEventListener("click", load);
+  load();
+</script>
+
+<style>
+  .lista {
+    padding: var(--s-4) 0 var(--s-12);
+  }
+  @media (min-width: 900px) {
+    .lista {
+      padding-top: var(--s-8);
+    }
+  }
+  .lista__kicker {
+    display: inline-block;
+    background: var(--orange);
+    color: var(--paper);
+    padding: 0.35rem 0.75rem;
+    margin: 0 0 var(--s-2);
+    font-size: 0.875rem;
+  }
+  .lista__meta {
+    margin-top: var(--s-2);
+  }
+  .status:empty {
+    display: none;
+  }
+  .pitches {
+    list-style: none;
+    margin: var(--s-4) 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-2);
+  }
+  .pitches :global(.pitch) {
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
+    gap: var(--s-1) var(--s-2);
+    align-items: start;
+    background: var(--ink-2);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--orange);
+    border-radius: var(--radius-card);
+    padding: var(--s-3);
+  }
+  .pitches :global(.pitch__n) {
+    color: var(--orange);
+    font-size: 1rem;
+    padding-top: 0.4rem;
+  }
+  .pitches :global(.pitch__startup) {
+    font-size: clamp(1.75rem, 4vw, 2.75rem);
+    overflow-wrap: anywhere;
+  }
+  .pitches :global(.pitch__who) {
+    margin: var(--s-1) 0 0;
+    overflow-wrap: anywhere;
+  }
+  .pitches :global(.pitch__desc) {
+    margin: var(--s-1) 0 0;
+  }
+  .pitches :global(.pitch__open) {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: var(--s-1);
+  }
+  @media (min-width: 768px) {
+    .pitches :global(.pitch) {
+      grid-template-columns: 3rem 1fr auto;
+      align-items: center;
+    }
+    .pitches :global(.pitch__open) {
+      grid-column: 3;
+      margin: 0;
+    }
+  }
+  .btn {
+    cursor: pointer;
+  }
+</style>

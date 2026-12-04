@@ -1,0 +1,456 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getEventos } from "../../lib/events";
+import { clock, longDate, startsAt } from "../../lib/time";
+
+// Los pitches se guardan para el próximo meetup. El sitio se reconstruye cada noche,
+// así que el evento cambia solo cuando pasa el anterior.
+const { next } = await getEventos();
+const evento = next?.id ?? "proximo";
+const cuando = next
+  ? `${longDate(startsAt(next.data))} · ${clock(next.data.date, next.data.start)}`
+  : "";
+const lugar = next?.data.venue_name;
+
+// URL del backend (backend/, SST en AWS). Viene del workflow de deploy.
+const api = import.meta.env.PUBLIC_PITCH_API_URL ?? "";
+---
+
+<Base
+  title="Pitch time"
+  description="¿Estás construyendo algo? Mándanos tu link o PDF y pitchea 3 minutos en el próximo meetup de H/F Sonora."
+>
+  <section class="pitch">
+    <div class="wrap pitch__inner">
+      <div class="pitch__intro">
+        <p class="label pitch__kicker">Pitch time</p>
+        <h1>Pitchea en el próximo meetup.</h1>
+        <p class="pitch__lede muted">
+          3 minutos, una pregunta y de vuelta a la plática. Mándanos el link de tu deck o un PDF y
+          te ponemos en la lista.
+        </p>
+        {next && (
+          <p class="label pitch__when">
+            <span class="accent">{cuando}</span>
+            {lugar && <span> · {lugar}</span>}
+          </p>
+        )}
+      </div>
+
+      <div class="card">
+        {api ? (
+          <form id="pitch-form" data-api={api} data-evento={evento} novalidate>
+            <div class="field">
+              <label for="nombre">Tu nombre</label>
+              <input id="nombre" name="nombre" required maxlength="80" autocomplete="name" />
+            </div>
+            <div class="field">
+              <label for="startup">Tu startup o proyecto</label>
+              <input id="startup" name="startup" required maxlength="80" />
+            </div>
+            <div class="field">
+              <label for="contacto">¿Cómo te contactamos?</label>
+              <input
+                id="contacto"
+                name="contacto"
+                required
+                maxlength="120"
+                placeholder="Correo, WhatsApp o Instagram"
+              />
+            </div>
+            <div class="field">
+              <label for="descripcion">
+                ¿Qué estás construyendo? <span class="muted">(opcional)</span>
+              </label>
+              <textarea id="descripcion" name="descripcion" maxlength="280" rows="3" />
+            </div>
+
+            <fieldset class="field">
+              <legend>Tu pitch</legend>
+              <div class="toggle" role="radiogroup">
+                <label>
+                  <input type="radio" name="tipo" value="link" checked />
+                  <span>Link</span>
+                </label>
+                <label>
+                  <input type="radio" name="tipo" value="pdf" />
+                  <span>PDF</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="field" data-show="link">
+              <label for="link">Link a tu deck, demo o sitio</label>
+              <input
+                id="link"
+                name="link"
+                type="url"
+                inputmode="url"
+                maxlength="500"
+                placeholder="https://"
+              />
+            </div>
+            <div class="field" data-show="pdf" hidden>
+              <label for="archivo">PDF de máximo 10 MB</label>
+              <input id="archivo" name="archivo" type="file" accept="application/pdf,.pdf" />
+            </div>
+
+            <p class="status" role="status" aria-live="polite" />
+            <button class="btn btn--primary" type="submit">
+              Mandar mi pitch <span aria-hidden="true">→</span>
+            </button>
+            <p class="label note muted">Hasta 3 envíos por meetup desde este navegador.</p>
+          </form>
+        ) : (
+          <p class="big">Muy pronto vas a poder mandar tu pitch desde aquí.</p>
+        )}
+
+        <div class="done" hidden>
+          <p class="label accent">Listo</p>
+          <h2 tabindex="-1">¡Ya estás en la lista!</h2>
+          <p class="muted">Te buscamos antes del meetup para confirmar tu turno.</p>
+          <button class="btn btn--ghost" type="button" data-again>
+            Mandar otro
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const MAX = 3;
+  const MAX_BYTES = 10 * 1024 * 1024;
+  const form = document.querySelector<HTMLFormElement>("#pitch-form");
+
+  if (form) {
+    const api = form.dataset.api!.replace(/\/$/, "");
+    const evento = form.dataset.evento!;
+    const card = form.parentElement!;
+    const done = card.querySelector<HTMLElement>(".done")!;
+    const status = form.querySelector<HTMLElement>(".status")!;
+    const submit = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    const countKey = `hf-pitch-count:${evento}`;
+
+    // Un id por navegador. El límite real lo revisa el servidor; esto solo lo muestra antes.
+    const store = {
+      get(k: string) {
+        try {
+          return localStorage.getItem(k);
+        } catch {
+          return null;
+        }
+      },
+      set(k: string, v: string) {
+        try {
+          localStorage.setItem(k, v);
+        } catch {}
+      },
+    };
+    let browserId = store.get("hf-browser-id");
+    if (!browserId) {
+      browserId = crypto.randomUUID();
+      store.set("hf-browser-id", browserId);
+    }
+    const used = () => Number(store.get(countKey) ?? 0);
+
+    const say = (msg: string, error = false) => {
+      status.textContent = msg;
+      status.classList.toggle("status--error", error);
+    };
+    const blockIfFull = () => {
+      if (used() >= MAX) {
+        form.querySelectorAll("input, textarea, button").forEach((el) => {
+          (el as HTMLInputElement).disabled = true;
+        });
+        say("Ya mandaste 3 pitches para este meetup. ¡Nos vemos ahí!");
+        return true;
+      }
+      return false;
+    };
+    blockIfFull();
+
+    const tipo = () => (form.elements.namedItem("tipo") as RadioNodeList).value as "link" | "pdf";
+    const syncTipo = () => {
+      form.querySelectorAll<HTMLElement>("[data-show]").forEach((el) => {
+        el.hidden = el.dataset.show !== tipo();
+      });
+    };
+    form.addEventListener("change", (e) => {
+      if ((e.target as HTMLInputElement).name === "tipo") syncTipo();
+    });
+    syncTipo();
+
+    const post = async (path: string, body: unknown) => {
+      const res = await fetch(`${api}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error ?? "Algo falló."), { code: data.code });
+      return data;
+    };
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (blockIfFull()) return;
+      const f = new FormData(form);
+      const val = (k: string) => String(f.get(k) ?? "").trim();
+      const file = (form.elements.namedItem("archivo") as HTMLInputElement).files?.[0];
+
+      if (!val("nombre") || !val("startup") || val("contacto").length < 3) {
+        return say("Falta tu nombre, tu startup o cómo contactarte.", true);
+      }
+      if (tipo() === "link" && !/^https?:\/\/\S+\.\S+/.test(val("link"))) {
+        return say("Pega un link que empiece con https://", true);
+      }
+      if (tipo() === "pdf") {
+        if (!file) return say("Elige tu PDF.", true);
+        if (file.type && file.type !== "application/pdf") return say("Solo aceptamos PDF.", true);
+        if (file.size > MAX_BYTES)
+          return say("Tu PDF pesa más de 10 MB. Comprímelo o manda un link.", true);
+      }
+
+      submit.disabled = true;
+      say(tipo() === "pdf" ? "Subiendo tu PDF…" : "Mandando…");
+      try {
+        const res = await post("/pitch", {
+          browserId,
+          evento,
+          nombre: val("nombre"),
+          startup: val("startup"),
+          contacto: val("contacto"),
+          descripcion: val("descripcion"),
+          tipo: tipo(),
+          link: val("link"),
+          size: file?.size ?? 0,
+        });
+        if (tipo() === "pdf" && file) {
+          const up = new FormData();
+          for (const [k, v] of Object.entries(res.upload.fields as Record<string, string>)) {
+            up.append(k, v);
+          }
+          up.append("file", file);
+          const s3 = await fetch(res.upload.url, { method: "POST", body: up });
+          if (!s3.ok) throw new Error("No se pudo subir tu PDF. Intenta de nuevo.");
+          await post("/pitch/confirm", { browserId, ref: res.ref });
+        }
+        store.set(countKey, String(MAX - res.remaining));
+        form.reset();
+        syncTipo();
+        say("");
+        form.hidden = true;
+        done.hidden = false;
+        done.querySelector<HTMLElement>("[data-again]")!.hidden = used() >= MAX;
+        done.querySelector("h2")?.focus();
+      } catch (err) {
+        if ((err as { code?: string }).code === "limit") store.set(countKey, String(MAX));
+        say((err as Error).message || "Algo falló. Intenta de nuevo.", true);
+        blockIfFull();
+      } finally {
+        if (used() < MAX) submit.disabled = false;
+      }
+    });
+
+    done.querySelector("[data-again]")?.addEventListener("click", () => {
+      done.hidden = true;
+      form.hidden = false;
+      blockIfFull();
+    });
+  }
+</script>
+
+<style>
+  .pitch {
+    padding: var(--s-4) 0 var(--s-12);
+  }
+  .pitch__inner {
+    display: grid;
+    gap: var(--s-4);
+  }
+  @media (min-width: 900px) {
+    .pitch {
+      padding-top: var(--s-12);
+    }
+    .pitch__inner {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+      gap: var(--s-8);
+    }
+  }
+  .pitch__kicker {
+    display: inline-block;
+    background: var(--orange);
+    color: var(--paper);
+    padding: 0.35rem 0.75rem;
+    margin: 0 0 var(--s-2);
+    font-size: 0.875rem;
+  }
+  .pitch h1 {
+    max-width: 11ch;
+  }
+  .pitch__lede {
+    margin-top: var(--s-2);
+    font-size: 1.125rem;
+  }
+  .pitch__when {
+    margin: 0;
+  }
+
+  .card {
+    background: var(--ink-2);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--orange);
+    border-radius: var(--radius-card);
+    padding: var(--s-3);
+  }
+  @media (min-width: 768px) {
+    .card {
+      padding: var(--s-4);
+    }
+  }
+  form {
+    display: grid;
+    gap: var(--s-3);
+  }
+  .field {
+    display: grid;
+    gap: var(--s-1);
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .field[hidden] {
+    display: none;
+  }
+  label,
+  legend {
+    font-weight: 700;
+    padding: 0;
+  }
+  legend {
+    margin-bottom: var(--s-1);
+  }
+  input:not([type="radio"]),
+  textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+    background: var(--ink);
+    color: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    font: inherit;
+  }
+  textarea {
+    resize: vertical;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+  }
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--orange);
+    outline-offset: 0;
+    border-color: transparent;
+  }
+  input[type="file"] {
+    padding: 0.6rem;
+  }
+  input[type="file"]::file-selector-button {
+    font: 700 1rem var(--font-sans);
+    background: var(--paper);
+    color: var(--ink);
+    border: 0;
+    border-radius: var(--radius-pill);
+    padding: 0.5rem 1rem;
+    margin-right: var(--s-2);
+    cursor: pointer;
+  }
+
+  .toggle {
+    display: inline-flex;
+    border: 2px solid var(--paper);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    justify-self: start;
+  }
+  .toggle label {
+    position: relative;
+  }
+  .toggle input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  .toggle span {
+    display: block;
+    padding: 0.65rem 1.5rem;
+    min-width: 6rem;
+    text-align: center;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+  .toggle input:checked + span {
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .toggle input:focus-visible + span {
+    outline: 3px solid var(--orange);
+    outline-offset: -3px;
+  }
+
+  .status {
+    margin: 0;
+    min-height: 1.6em;
+  }
+  .status:empty {
+    display: none;
+  }
+  .status--error {
+    color: var(--orange);
+    font-weight: 700;
+  }
+  button[type="submit"] {
+    justify-self: start;
+  }
+  button:disabled,
+  input:disabled,
+  textarea:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .note {
+    margin: 0;
+  }
+  .btn {
+    cursor: pointer;
+  }
+
+  .done {
+    display: grid;
+    gap: var(--s-2);
+  }
+  .done[hidden] {
+    display: none;
+  }
+  .done h2 {
+    font-size: clamp(2rem, 4vw, 2.75rem);
+  }
+  .done .btn {
+    justify-self: start;
+  }
+  .done .btn[hidden] {
+    display: none;
+  }
+  .big {
+    font-size: 1.25rem;
+    margin: 0;
+  }
+</style>

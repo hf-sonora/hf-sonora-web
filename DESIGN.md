@@ -75,6 +75,10 @@ A short orange skewed slash (14 × 34 px, skew −28°) above a left-aligned H2.
 
 Orange background, black text, venue name uppercase, ghost "Abrir en Maps".
 
+### Form (`/pitch`)
+
+Inside an event-card panel. Labels bold white above each field; inputs black (`--ink`) with a 1 px `--line` border, 6 px radius, min height 48 px, orange focus ring. Choices of two (Link / PDF) are a pill toggle with a white 2 px border; the selected side is white with black text. Errors in bold orange; one primary submit button.
+
 ### Photo grid
 
 Square crops, 2 columns mobile / 3 desktop, mono caption `3 DIC 2026 · LA CINCO`. Lazy-loaded, WebP, under ~200 KB each.
