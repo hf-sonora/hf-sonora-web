@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Resource } from "sst";
 
 export const MAX_PER_BROWSER = 3; // lo que pidió Eddy: 3 envíos por navegador, por evento
@@ -214,4 +215,58 @@ export async function confirm(event: APIGatewayProxyEventV2): Promise<APIGateway
     );
   await Promise.all([update(key.PK), update(`IP#${Item.ipHash}`)]);
   return json(200, { id: Item.id, status: "received" });
+}
+
+/** GET /pitches?evento=…: lista para presentar en "Pitch time". Requiere la llave de admin. */
+export async function list(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
+  const key = event.headers["x-admin-key"] ?? "";
+  const expected = Resource.AdminKey.value;
+  if (key.length !== expected.length || !timingSafeEqual(Buffer.from(key), Buffer.from(expected))) {
+    return fail(401, "Llave incorrecta.");
+  }
+  const evento = str(event.queryStringParameters?.evento, 60);
+  if (!SLUG.test(evento)) return fail(400, "Falta el evento.");
+
+  const items: Record<string, any>[] = [];
+  let start: Record<string, any> | undefined;
+  do {
+    const res = await db.send(
+      new QueryCommand({
+        TableName: Resource.Pitches.name,
+        IndexName: "GSI1",
+        KeyConditionExpression: "GSI1PK = :e",
+        ExpressionAttributeValues: { ":e": `EVENTO#${evento}` },
+        ExclusiveStartKey: start,
+      }),
+    );
+    items.push(...(res.Items ?? []));
+    start = res.LastEvaluatedKey;
+  } while (start);
+
+  const pitches = await Promise.all(
+    items
+      .filter((i) => i.status === "received")
+      .map(async (p) => ({
+        id: p.id,
+        createdAt: p.createdAt,
+        nombre: p.nombre,
+        startup: p.startup,
+        contacto: p.contacto,
+        descripcion: p.descripcion,
+        tipo: p.tipo,
+        url:
+          p.tipo === "pdf"
+            ? await getSignedUrl(
+                s3,
+                new GetObjectCommand({ Bucket: Resource.PitchFiles.name, Key: p.fileKey }),
+                { expiresIn: 6 * 3600 },
+              )
+            : p.link,
+      })),
+  );
+  return {
+    statusCode: 200,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    body: JSON.stringify({ evento, pitches }),
+  };
 }

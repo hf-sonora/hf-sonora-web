@@ -11,5 +11,5 @@ export default defineConfig({
   site,
   base,
   trailingSlash: "ignore",
-  integrations: [sitemap()],
+  integrations: [sitemap({ filter: (page) => !page.includes("/pitch/lista") })],
 });

@@ -184,6 +184,7 @@ p {
 }
 
 .btn--ghost {
+  background: transparent; /* <button> has a gray default background */
   border-color: currentColor;
   color: inherit;
 }

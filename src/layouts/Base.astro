@@ -12,8 +12,9 @@ interface Props {
   description?: string;
   image?: string;
   jsonLd?: object;
+  noindex?: boolean;
 }
-const { title, description = SITE.description, image, jsonLd } = Astro.props;
+const { title, description = SITE.description, image, jsonLd, noindex } = Astro.props;
 const fullTitle = title ? `${title} · H/F Sonora` : SITE.title;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL(image ?? url("img/events/2026-12-03-la-cinco.png"), Astro.site);
@@ -30,6 +31,7 @@ const ogImage = new URL(image ?? url("img/events/2026-12-03-la-cinco.png"), Astr
     <link rel="icon" href={url("favicon.svg")} type="image/svg+xml" />
     <link rel="sitemap" href={url("sitemap-index.xml")} />
     <meta name="theme-color" content="#000000" />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
 
     <meta property="og:type" content="website" />
     <meta property="og:locale" content={SITE.locale} />

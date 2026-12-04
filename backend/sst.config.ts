@@ -21,6 +21,7 @@ export default $config({
           profile: "hf-sonora",
           defaultTags: { tags: { project: "hf-sonora", "managed-by": "sst" } },
         },
+        random: "4.21.6",
       },
     };
   },
@@ -28,6 +29,7 @@ export default $config({
     $transform(sst.aws.Function, (args) => {
       args.runtime ??= "nodejs22.x";
     });
+    const admin = await import("./infra/admin");
     const storage = await import("./infra/storage");
     const database = await import("./infra/database");
     const api = await import("./infra/api");
@@ -35,6 +37,8 @@ export default $config({
       api: api.api.url,
       bucket: storage.bucket.name,
       table: database.table.name,
+      // Liga privada a la lista de pitches (la llave va en el #, nunca llega a los logs de Hostinger).
+      adminUrl: $interpolate`https://hackersfounders.mx/pitch/lista#k=${admin.adminKey.result}`,
     };
   },
 });

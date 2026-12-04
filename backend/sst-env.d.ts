@@ -5,6 +5,10 @@
 
 declare module "sst" {
   export interface Resource {
+    "AdminKey": {
+      "type": "sst.sst.Linkable"
+      "value": string
+    }
     "PitchApi": {
       "type": "sst.aws.ApiGatewayV2"
       "url": string
