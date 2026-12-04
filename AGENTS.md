@@ -26,12 +26,13 @@ npm run format    # Prettier
 | Path                       | What                                                                                                                      |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `src/content/eventos/*.md` | One file per meetup. The file name is the URL slug (`AAAA-MM-DD-lugar`). Fields are validated by `src/content.config.ts`. |
-| `src/pages/`               | Pages: home, `/eventos`, `/eventos/<slug>`, 404                                                                           |
+| `src/pages/`               | Pages: home, `/eventos`, `/eventos/<slug>`, `/pitch`, 404                                                                 |
 | `src/components/`          | Header, Footer, Logo, EventCard                                                                                           |
 | `src/styles/global.css`    | Design tokens and base styles                                                                                             |
 | `src/lib/time.ts`          | Hermosillo time helpers. Use them for every date.                                                                         |
 | `src/lib/site.ts`          | Site name, social links, contact info                                                                                     |
 | `public/img/`              | Images. Events go in `public/img/events/`                                                                                 |
+| `backend/`                 | AWS backend (SST) for `/pitch` submissions. See `backend/README.md`. Deployed by hand, not by Actions.                    |
 
 ## Hard rules
 

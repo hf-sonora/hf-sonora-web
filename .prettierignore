@@ -2,3 +2,5 @@ dist/
 .astro/
 package-lock.json
 public/
+backend/.sst/
+backend/sst-env.d.ts

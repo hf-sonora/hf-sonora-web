@@ -43,6 +43,8 @@ jobs:
         env:
           SITE_URL: https://hackersfounders.mx
           BASE_PATH: /
+          # URL del backend de /pitch (backend/, SST). Variable del repo, no es secreto.
+          PUBLIC_PITCH_API_URL: ${{ vars.PITCH_API_URL }}
 
       - name: FTP deploy
         # v4.4.0, pinned by commit.

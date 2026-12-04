@@ -6,7 +6,7 @@ import { mkdir } from "node:fs/promises";
 
 const BASE = process.env.PREVIEW_URL ?? "http://localhost:4321";
 const [outDir = "shots", ...extra] = process.argv.slice(2);
-const pages = [...new Set(["/", "/eventos", ...extra])];
+const pages = [...new Set(["/", "/eventos", "/pitch", ...extra])];
 const sizes = [
   { name: "movil", width: 390, height: 844, isMobile: true, deviceScaleFactor: 2 },
   { name: "escritorio", width: 1280, height: 800, isMobile: false, deviceScaleFactor: 1 },
